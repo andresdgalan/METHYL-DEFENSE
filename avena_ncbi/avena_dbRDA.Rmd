@@ -1710,7 +1710,11 @@ orden_modelos <- c(
   "PhenoDist ~ PG * WG + Condition(GenVar)",
   "PhenoDist ~ PG * WG + Condition(EpiVar)",
   "PhenoDist ~ PG * WG + Condition(GenVar) + Condition(EpiVar)",
+<<<<<<< HEAD
   "GenDist ~ Parental grazing"
+=======
+  "GenDist ~ Maternal"
+>>>>>>> b57debd17302204d356641ef0c5675971fe1ae8e
 )
 
 # Convertir Model a factor con el orden deseado
