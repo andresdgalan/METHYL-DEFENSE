@@ -148,27 +148,21 @@ background_Cs <- convert_genbank_to_chr(
 # Como lo hace McNew
 # Incluir promotores 2kb upstream del TSS
 
-
 # ESTOS PASOS LLEVAN BASTANTE TIEMPO POR ESO LOS HE DEJADO EN COMENTARIO Y HE CREADO OBJETOS
 # CON LOS QUE TRABAJAMOS DIRECTAMENTE
 
 gene.obj <- readTranscriptFeatures(here("GO_enrichment/Avena/gff3.bed"),remove.unusual=FALSE, # También probé con longest.bed
                                    up.flank=2000,down.flank=0,unique.prom=TRUE)
+
 GUvsUU_annotation <- annotateWithGeneParts(as(avena_all_GUvsUU, "GRanges"), gene.obj)
 UUvsUC_annotation <- annotateWithGeneParts(as(avena_all_UUvsUC, "GRanges"), gene.obj)
 GUvsGC_annotation <- annotateWithGeneParts(as(avena_all_GUvsGC, "GRanges"), gene.obj)
 background_annotation <- annotateWithGeneParts(as(background_Cs, "GRanges"), gene.obj)
 
-
-# ESTOS PASOS LLEVAN BASTANTE TIEMPO POR ESO LOS HE DEJADO EN COMENTARIO Y HE CREADO OBJETOS
-# CON LOS QUE TRABAJAMOS DIRECTAMENTE
-
-
 saveRDS(GUvsUU_annotation, file = "GO_enrichment/Avena/GUvsUU_annotation.rds")
 saveRDS(UUvsUC_annotation, file = "GO_enrichment/Avena/UUvsUC_annotation.rds")
 saveRDS(GUvsGC_annotation, file = "GO_enrichment/Avena/GUvsGC_annotation.rds")
 saveRDS(background_annotation, file = "GO_enrichment/Avena/background_annotation.rds")
-
 
 GUvsUU_annotation <- readRDS(here("GO_enrichment/Avena", "GUvsUU_annotation.rds"))
 UUvsUC_annotation <- readRDS(here("GO_enrichment/Avena", "UUvsUC_annotation.rds"))
@@ -180,30 +174,37 @@ background_annotation <- readRDS(here("GO_enrichment/Avena", "background_annotat
 # Function to create annotation table and calculate feature proportions
 summarise_annotation <- function(annotation, name) {
   
-  # Save the annotation table with all overlapping features
   anno <- annotation@members %>%
     as.data.frame() %>%
     mutate(target.row = seq_len(nrow(annotation@members))) %>%
     merge(annotation@dist.to.TSS, by = "target.row")
   
+  # Save annotation table
   write.csv(
     anno,
-    here("GO_enrichment", "Avena",
-         paste0(name, "_annotation_TRANSCRIPT.csv")),
+    here("GO_enrichment", "Avena", paste0(name, "_annotation_TRANSCRIPT.csv")),
     row.names = FALSE
   )
   
-  # Use genomation's hierarchical annotation
+  # Number and percentage of cytosines in each feature
   summary <- data.frame(
-    Feature = c("Promoter", "Exon", "Intron", "Intergenic"),
-    N = as.numeric(annotation@num.precedence),
-    Percentage = as.numeric(annotation@precedence)
+    Feature = c("Promoter", "Exon", "Intron"),
+    N = c(
+      sum(anno$prom == 1),
+      sum(anno$exon == 1),
+      sum(anno$intron == 1)
+    ),
+    Percentage = c(
+      mean(anno$prom == 1) * 100,
+      mean(anno$exon == 1) * 100,
+      mean(anno$intron == 1) * 100
+    )
   )
   
   cat("\n", name, "\n", sep = "")
   print(summary)
   
-  invisible(summary)
+  invisible(anno)
 }
 
 # Generate tables and summaries
@@ -218,13 +219,21 @@ background_anno <- summarise_annotation(background_annotation, "background")
 
 
 # 1. Construir el data frame con los porcentajes de cada categoría
-prop_df <- bind_rows(
-  GUvsUU_anno %>% mutate(Condition = "GUvsUU"),
-  UUvsUC_anno %>% mutate(Condition = "UUvsUC"),
-  GUvsGC_anno %>% mutate(Condition = "GUvsGC"),
-  background_anno %>% mutate(Condition = "background")
-) %>%
-  select(Condition, Feature, Percentage)
+#    Intergenic = 100 - (Promoter + Exon + Intron)
+prop_df <- data.frame(
+  Condition = rep(c("GUvsUU", "UUvsUC", "GUvsGC", "background"), each = 4),
+  Feature   = rep(c("Promoter", "Exon", "Intron", "Intergenic"), times = 4),
+  Percentage = c(
+    # GUvsUU
+    3.101628, 49.406071, 4.377475, 100 - (3.101628 + 49.406071 + 4.377475),
+    # UUvsUC
+    2.803738, 49.532710, 1.869159, 100 - (2.803738 + 49.532710 + 1.869159),
+    # GUvsGC
+    3.370787, 40.449438, 1.872659, 100 - (3.370787 + 40.449438 + 1.872659),
+    # background
+    2.498747, 53.416979, 3.803564, 100 - (2.498747 + 53.416979 + 3.803564)
+  )
+)
 
 # 2. Fijar orden de condiciones y features
 prop_df$Condition <- factor(prop_df$Condition,
@@ -326,7 +335,6 @@ write.table(UUvsUC_GO, file = "GO_enrichment/Avena/UUvsUC_GO.csv", sep = ";", ro
 write.table(GUvsGC_GO, file = "GO_enrichment/Avena/GUvsGC_GO.csv", sep = ";", row.names = T)
 
 
-
 # FIGURAS ----
 
 GUvsUU_GO <- read.table("GO_enrichment/Avena/GUvsUU_GO.csv", sep = ";", header = T)
@@ -416,12 +424,10 @@ GUvsGC_fig <- prepare_GO_fig(GUvsGC_GO, "GUvsGC")
 GUvsUU_fig <- prepare_GO_fig(GUvsUU_GO, "GUvsUU")
 
 
-# FIGURAS ----
 
-
-# --
+# -----------------------------
 # Prepare combined data
-# --
+# -----------------------------
 go_data <- list(
   GUvsUU = GUvsUU_fig,
   UUvsUC = UUvsUC_fig,
@@ -429,10 +435,9 @@ go_data <- list(
 )
 
 
-# --
+# -----------------------------
 # Common X-axis limits
-# --
-
+# -----------------------------
 bar_x_max <- max(
   c(
     100 * GUvsUU_fig$`Nr Test` /
@@ -454,13 +459,11 @@ bar_x_max <- max(
 bar_x_max <- ceiling(bar_x_max / 5) * 5
 
 
-# --
-
+# -----------------------------
 # Two-bar percentage plot
-# --
+# -----------------------------
 plot_two_bar <- function(df, top_n_terms = 14) {
   
-
   # Keep only GO terms with valid names
   # and select the most significant terms
   top_terms <- df %>%
@@ -468,7 +471,6 @@ plot_two_bar <- function(df, top_n_terms = 14) {
       !is.na(`GO Name`),
       `GO Name` != ""
     ) %>%
-
     arrange(desc(logAdjP)) %>%
     slice_head(n = top_n_terms) %>%
     mutate(
@@ -479,7 +481,6 @@ plot_two_bar <- function(df, top_n_terms = 14) {
       pct_Ref = 100 * (
         `Nr Reference` /
           (`Nr Reference` + `Not Annot Ref`)
-
       ),
       p_adjust = 10^(-logAdjP),
       significance = case_when(
@@ -493,7 +494,6 @@ plot_two_bar <- function(df, top_n_terms = 14) {
   
   
   # Convert to long format for the two bars
-
   long <- top_terms %>%
     dplyr::select(
       `GO Name`,
@@ -512,7 +512,6 @@ plot_two_bar <- function(df, top_n_terms = 14) {
       )
     )
   
-
   
   # Most significant term at the top
   long$`GO Name` <- factor(
@@ -534,7 +533,6 @@ plot_two_bar <- function(df, top_n_terms = 14) {
   
   
   # Plot
-
   ggplot(
     long,
     aes(
@@ -543,7 +541,6 @@ plot_two_bar <- function(df, top_n_terms = 14) {
       fill = Series
     )
   ) +
-
     geom_col(
       position = "dodge"
     ) +
@@ -560,7 +557,6 @@ plot_two_bar <- function(df, top_n_terms = 14) {
       size = 5
     ) +
     
-
     scale_fill_manual(
       values = c(
         "pct_Ref" = "#008B45",
@@ -571,7 +567,6 @@ plot_two_bar <- function(df, top_n_terms = 14) {
         "Test"
       )
     ) +
-
     
     scale_x_continuous(
       limits = c(0, bar_x_max + 8)
@@ -581,22 +576,19 @@ plot_two_bar <- function(df, top_n_terms = 14) {
       base_size = 14
     ) +
     
-
     theme(
       axis.title.y = element_blank(),
       axis.text.y = element_text(size = 12)
     ) +
-
     
-
     xlab("% of sequences")
 }
 
 
 
-# --
+# -----------------------------
 # Generate plots
-# --
+# -----------------------------
 plots_GUvsUU <- plot_two_bar(
   GUvsUU_fig
 )
@@ -607,13 +599,12 @@ plots_UUvsUC <- plot_two_bar(
 
 plots_GUvsGC <- plot_two_bar(
   GUvsGC_fig
-
 )
 
 
-# --
+# -----------------------------
 # Side labels
-# --
+# -----------------------------
 row_title_right <- function(text) {
   
   ggplot() +
@@ -634,27 +625,13 @@ UUvsUC_label <- row_title_right("UUvsUC")
 GUvsGC_label <- row_title_right("GUvsGC")
 
 
-# --
+# -----------------------------
 # Build rows
-# --
-
+# -----------------------------
 row1 <- plots_GUvsUU +
   GUvsUU_label +
   plot_layout(
-    widths = c(1, 0.15)) &
-  theme(
-    axis.title.x = element_blank(),
-    axis.text.x = element_blank(),
-    axis.ticks.x = element_blank()
-  )
-
-
-
-row2 <- plots_UUvsUC +
-  UUvsUC_label +
-  plot_layout(
     widths = c(1, 0.15)
-
   ) &
   theme(
     axis.title.x = element_blank(),
@@ -662,6 +639,17 @@ row2 <- plots_UUvsUC +
     axis.ticks.x = element_blank()
   )
 
+
+row2 <- plots_UUvsUC +
+  UUvsUC_label +
+  plot_layout(
+    widths = c(1, 0.15)
+  ) &
+  theme(
+    axis.title.x = element_blank(),
+    axis.text.x = element_blank(),
+    axis.ticks.x = element_blank()
+  )
 
 
 row3 <- plots_GUvsGC +
@@ -671,9 +659,9 @@ row3 <- plots_GUvsGC +
   )
 
 
-# --
+# -----------------------------
 # Combine rows
-# --
+# -----------------------------
 final_fig <- row1 / row2 / row3 +
   plot_layout(
     heights = c(1, 1, 1),
@@ -684,9 +672,9 @@ final_fig <- row1 / row2 / row3 +
   )
 
 
-# --
+# -----------------------------
 # Show X-axis only in bottom row
-# --
+# -----------------------------
 final_fig[[3]][[1]] <- final_fig[[3]][[1]] +
   theme(
     axis.title.x = element_text(),
@@ -695,10 +683,7 @@ final_fig[[3]][[1]] <- final_fig[[3]][[1]] +
   )
 
 
-
-# --
+# -----------------------------
 # Display figure
-# --
-
+# -----------------------------
 final_fig
-
